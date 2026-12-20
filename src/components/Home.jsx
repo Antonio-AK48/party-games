@@ -7,12 +7,12 @@
 //
 // Two nested elements because a clip-path erases any border it crosses: the
 // outer .cut-frame is a 1px sheet of colour, the inner .cut-face is the fill.
-function GameCard({ game, id, title, kicker, blurb, players, onClick }) {
+function GameCard({ game, id, title, kicker, blurb, players, onClick, className = '' }) {
   return (
     <button
       data-game={game}
       onClick={onClick}
-      className="cut-frame group block w-full text-left transition duration-300 hover:-translate-y-1 hover:bg-[var(--accent)] hover:shadow-[var(--accent-glow)] focus-visible:outline-none focus-visible:bg-[var(--accent)] focus-visible:shadow-[var(--accent-glow)]"
+      className={`cut-frame group block w-full text-left ${className} transition duration-300 hover:-translate-y-1 hover:bg-[var(--accent)] hover:shadow-[var(--accent-glow)] focus-visible:outline-none focus-visible:bg-[var(--accent)] focus-visible:shadow-[var(--accent-glow)]`}
     >
       <span className="cut-face ticks relative block overflow-hidden p-7 pt-6">
         {/* Accent wash that blooms in from the corner on hover. */}
@@ -51,7 +51,7 @@ function GameCard({ game, id, title, kicker, blurb, players, onClick }) {
 function Home({ onCreate, onJoin }) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-5 py-16 sm:px-6">
-      <div className="w-full max-w-3xl">
+      <div className="w-full max-w-3xl lg:max-w-5xl">
         <header className="mb-11 text-center animate-rise">
           {/* Thin rule + kicker: the "system online" strip above the mark. */}
           <div className="mx-auto mb-5 flex max-w-sm items-center gap-3">
@@ -74,7 +74,7 @@ function Home({ onCreate, onJoin }) {
           </p>
         </header>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <GameCard
             game="captions"
             id="mod_01"
@@ -92,6 +92,16 @@ function Home({ onCreate, onJoin }) {
             blurb="Two teams, secret keywords, coded clues. Intercept their code before they crack yours."
             players="4–8 players"
             onClick={() => onCreate('cipher')}
+          />
+          <GameCard
+            game="doodle"
+            id="mod_03"
+            kicker="Draw & guess"
+            title="Doodle"
+            blurb="One player draws, everyone else races to guess the word. Faster guesses score more."
+            players="2–10 players"
+            onClick={() => onCreate('doodle')}
+            className="sm:col-span-2 lg:col-span-1"
           />
         </div>
 

@@ -4,6 +4,7 @@ import { Screen, Panel, Btn, Field, Label, BackLink } from './ui'
 const GAME_LABELS = {
   captions: 'Captions',
   cipher: 'Decode',
+  doodle: 'Doodle',
 }
 
 function CreateForm({ onSubmit, onBack, busy, error, gameType = 'captions' }) {

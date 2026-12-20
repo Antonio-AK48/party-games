@@ -3,6 +3,7 @@ import {
   get,
   set,
   update,
+  push,
   onValue,
   remove,
   runTransaction,
@@ -25,6 +26,15 @@ import {
   pickEncryptor,
   toArr as cipherToArr,
 } from './cipher'
+import {
+  buildDoodleOrder,
+  drawWordChoices,
+  CHOOSE_MS,
+  DRAW_MS,
+  DOODLE_MIN_PLAYERS,
+  DOODLE_REVEAL_MS,
+  toArr as doodleToArr,
+} from './doodle'
 
 // ---- Room data model (Realtime Database) -----------------------------------
 // rooms/{CODE}
@@ -205,6 +215,7 @@ export async function startGame(code) {
   const metaSnap = await get(ref(db, `rooms/${code}/meta`))
   const meta = metaSnap.val() || {}
   if (meta.gameType === 'cipher') return startCipherGame(code)
+  if (meta.gameType === 'doodle') return startDoodleGame(code)
   // Default = captions (Quiplash-style).
   await update(ref(db, `rooms/${code}/meta`), {
     promptOrder: buildPromptOrder(),
@@ -322,6 +333,151 @@ export async function endCipherGame(code, winner) {
   })
 }
 
+// ---- Doodle (draw-and-guess) -----------------------------------------------
+// Phase pump: useDoodleHostLoop. Statuses:
+//   doodle-choose → doodle-drawing → doodle-reveal → (next turn) … → doodle-scoreboard
+// Players write only their own guesses/solves; the drawer writes the word and
+// strokes; the host writes everything else.
+
+async function startDoodleGame(code) {
+  const players = await playersOrdered(code)
+  if (players.length < DOODLE_MIN_PLAYERS) {
+    throw new Error(`Doodle needs at least ${DOODLE_MIN_PLAYERS} players`)
+  }
+  const order = buildDoodleOrder(players.map((p) => p.uid))
+  await update(ref(db), {
+    [`rooms/${code}/doodle`]: { order, turn: -1 },
+    [`rooms/${code}/meta/status`]: 'doodle-active',
+    [`rooms/${code}/meta/round`]: 0,
+    [`rooms/${code}/meta/phaseEndsAt`]: null,
+  })
+}
+
+// Open turn `t` (or the next one whose drawer is still in the room). Clears the
+// previous turn's strokes so the room snapshot every client downloads stays
+// small. Ends the game if no turns remain.
+export async function startDoodleTurn(code, t, doodle, playersMap) {
+  const order = doodleToArr(doodle?.order)
+  let next = t
+  while (next < order.length && !playersMap?.[order[next]]) next++
+  if (next >= order.length) return endDoodleGame(code, playersMap)
+
+  const used = Object.values(doodle?.turns || {})
+    .map((x) => x?.word)
+    .filter(Boolean)
+  const updates = {
+    [`rooms/${code}/doodle/turns/${next}`]: {
+      drawer: order[next],
+      choices: drawWordChoices(used),
+    },
+    [`rooms/${code}/doodle/turn`]: next,
+    [`rooms/${code}/meta/round`]: next + 1,
+    [`rooms/${code}/meta/status`]: 'doodle-choose',
+    [`rooms/${code}/meta/phaseEndsAt`]: Date.now() + CHOOSE_MS,
+  }
+  const prev = doodle?.turn
+  if (Number.isInteger(prev) && prev >= 0 && prev !== next) {
+    updates[`rooms/${code}/doodle/turns/${prev}/strokes`] = null
+  }
+  await update(ref(db), updates)
+}
+
+// Drawer picks a word (host watches for it and opens drawing).
+export async function chooseDoodleWord(code, t, word) {
+  await set(ref(db, `rooms/${code}/doodle/turns/${t}/word`), word)
+}
+
+// Open the drawing phase. `word` is passed when the host auto-picks because
+// the drawer ran out the choose timer.
+export async function startDoodleDrawing(code, t, word) {
+  const updates = {
+    [`rooms/${code}/doodle/turns/${t}/drawStartedAt`]: serverTimestamp(),
+    [`rooms/${code}/meta/status`]: 'doodle-drawing',
+    [`rooms/${code}/meta/phaseEndsAt`]: Date.now() + DRAW_MS,
+  }
+  if (word) updates[`rooms/${code}/doodle/turns/${t}/word`] = word
+  await update(ref(db), updates)
+}
+
+// Score the turn and show the reveal. `points` is this turn's earnings;
+// `scores` the new running totals.
+export async function endDoodleTurn(code, t, word, points, scores) {
+  const updates = {
+    [`rooms/${code}/doodle/turns/${t}/result`]: { word: word || '', points },
+    [`rooms/${code}/meta/status`]: 'doodle-reveal',
+    [`rooms/${code}/meta/phaseEndsAt`]: Date.now() + DOODLE_REVEAL_MS,
+  }
+  Object.entries(scores).forEach(([uid, score]) => {
+    updates[`rooms/${code}/players/${uid}/score`] = score
+  })
+  await update(ref(db), updates)
+}
+
+// Final standings are frozen like Captions so the winner can't shift if
+// someone leaves the room on the scoreboard.
+async function endDoodleGame(code, playersMap) {
+  const finalStandings = Object.values(playersMap || {})
+    .map((p) => ({
+      name: p.name,
+      avatar: p.avatar || null,
+      score: p.score || 0,
+    }))
+    .sort((a, b) => b.score - a.score)
+  await update(ref(db), {
+    [`rooms/${code}/finalStandings`]: finalStandings,
+    [`rooms/${code}/meta/status`]: 'doodle-scoreboard',
+    [`rooms/${code}/meta/phaseEndsAt`]: null,
+  })
+}
+
+// A guess. Correct guesses never write their text (it would spoil the word in
+// the feed) — they record a server-timestamped solve plus a "got it" line.
+export async function submitDoodleGuess(code, t, uid, text, correct) {
+  const base = `rooms/${code}/doodle/turns/${t}`
+  if (correct) {
+    await update(ref(db), {
+      [`${base}/solved/${uid}`]: serverTimestamp(),
+      [`${base}/guesses/${push(ref(db, `${base}/guesses`)).key}`]: {
+        uid,
+        correct: true,
+        at: serverTimestamp(),
+      },
+    })
+  } else {
+    await push(ref(db, `${base}/guesses`), {
+      uid,
+      text,
+      at: serverTimestamp(),
+    })
+  }
+}
+
+// ---- Doodle strokes (drawer only) ----
+// A stroke streams as numbered chunks so each write is tiny; see doodle.js.
+
+export function newDoodleStrokeId(code, t) {
+  return push(ref(db, `rooms/${code}/doodle/turns/${t}/strokes`)).key
+}
+
+export function beginDoodleStroke(code, t, id, stroke) {
+  return set(ref(db, `rooms/${code}/doodle/turns/${t}/strokes/${id}`), stroke)
+}
+
+export function appendDoodleChunk(code, t, id, n, chunk) {
+  return set(
+    ref(db, `rooms/${code}/doodle/turns/${t}/strokes/${id}/c/${n}`),
+    chunk
+  )
+}
+
+export function removeDoodleStroke(code, t, id) {
+  return remove(ref(db, `rooms/${code}/doodle/turns/${t}/strokes/${id}`))
+}
+
+export function clearDoodleCanvas(code, t) {
+  return remove(ref(db, `rooms/${code}/doodle/turns/${t}/strokes`))
+}
+
 export function beginNextRound(code, round) {
   return beginRound(code, round)
 }
@@ -344,6 +500,7 @@ export async function playAgain(code) {
     [`rooms/${code}/tiebreaker`]: null,
     [`rooms/${code}/finalStandings`]: null,
     [`rooms/${code}/cipher`]: null,
+    [`rooms/${code}/doodle`]: null,
   }
   Object.keys(players).forEach((uid) => {
     updates[`rooms/${code}/players/${uid}/score`] = 0

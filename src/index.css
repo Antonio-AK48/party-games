@@ -88,6 +88,12 @@
   --accent-soft: var(--color-cyan-soft);
   --accent-glow: var(--shadow-glow-cyan);
 }
+[data-game="doodle"] {
+  --accent: var(--color-yellow);
+  --accent-soft: color-mix(in srgb, var(--color-yellow) 60%, white);
+  --accent-glow: 0 0 20px -2px color-mix(in srgb, var(--color-yellow) 55%, transparent),
+    0 0 60px -12px color-mix(in srgb, var(--color-yellow) 40%, transparent);
+}
 
 /* Inside Decode, a panel belonging to one team re-points --accent at that
    team colour, so its ticks, buttons, inputs and glows all follow the team

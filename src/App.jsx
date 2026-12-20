@@ -5,6 +5,7 @@ import JoinForm from './components/JoinForm'
 import Lobby from './components/Lobby'
 import Game from './components/Game'
 import CipherGame from './components/CipherGame'
+import DoodleGame from './components/DoodleGame'
 import SetupNotice from './components/SetupNotice'
 import useRoom from './hooks/useRoom'
 import { isConfigured, ensureAuth } from './lib/firebase'
@@ -48,7 +49,8 @@ function Shell({ children }) {
 
 function App() {
   const [view, setView] = useState('home') // 'home' | 'create' | 'join'
-  // Which game the create flow is spinning up — 'captions' (default) or 'cipher'.
+  // Which game the create flow is spinning up — 'captions' (default),
+  // 'cipher' or 'doodle'.
   const [createGameType, setCreateGameType] = useState('captions')
   const [session, setSession] = useState(null) // { code, uid }
   const [busy, setBusy] = useState(false)
@@ -204,6 +206,14 @@ function App() {
       <Shell>
         {gameType === 'cipher' ? (
           <CipherGame
+            room={room}
+            code={session.code}
+            uid={session.uid}
+            isHost={isHost}
+            onLeave={handleLeave}
+          />
+        ) : gameType === 'doodle' ? (
+          <DoodleGame
             room={room}
             code={session.code}
             uid={session.uid}

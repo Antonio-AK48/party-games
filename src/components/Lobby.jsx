@@ -4,9 +4,10 @@ import AvatarPicker from './AvatarPicker'
 import avatars from '../lib/avatars'
 import { Screen, Panel, Btn, Label, BackLink } from './ui'
 
-const GAME_LABEL = { captions: 'Captions', cipher: 'Decode' }
+const GAME_LABEL = { captions: 'Captions', cipher: 'Decode', doodle: 'Doodle' }
 // Captions stays at 3 for solo-laptop testing; Decode genuinely needs 4 (2v2).
-const MIN_PLAYERS_BY_GAME = { captions: 3, cipher: 4 }
+// Doodle works with 2 (one draws, one guesses), though it's best with more.
+const MIN_PLAYERS_BY_GAME = { captions: 3, cipher: 4, doodle: 2 }
 
 function Lobby({
   code,
