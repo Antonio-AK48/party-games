@@ -5,7 +5,7 @@ import Scoreboard from './Scoreboard'
 import TimerBar from './TimerBar'
 import useNow from '../hooks/useNow'
 import useDoodleHostLoop from '../hooks/useDoodleHostLoop'
-import { Screen, Panel, Label, BackLink, Pill } from './ui'
+import { Screen, Panel, Label, Pill } from './ui'
 import { sounds } from '../lib/sound'
 import {
   playAgain,
@@ -26,17 +26,24 @@ import {
   toArr,
 } from '../lib/doodle'
 
-// Neon ink on a dark board — the palette's own colours plus white and violet.
+// Big palette, laid out as columns of hue so it scans like a paint box. The
+// board is dark, so there's no pure black — the darkest swatches are deep
+// tones that still read. A custom picker covers anything else.
 const COLORS = [
-  '#f4efff', // white
-  '#ff2e88', // neon
-  '#22e0ff', // cyan
-  '#eaff32', // yellow
-  '#8cff5a', // lime
-  '#ffb800', // amber
-  '#a463ff', // violet
-  '#ff4d6b', // rose
-  '#8a5a3c', // brown
+  // neutrals
+  '#ffffff', '#c9c3d6', '#8b8499', '#55506a',
+  // reds + pinks
+  '#ff4d6b', '#e0182d', '#ff2e88', '#ff8fc2',
+  // oranges + yellows
+  '#ff7a1a', '#ffb800', '#eaff32', '#fff27a',
+  // greens
+  '#8cff5a', '#2fd15b', '#0f8a3c', '#b7ff9e',
+  // blues + teals
+  '#22e0ff', '#1aa8a0', '#2f7bff', '#1c3fbf',
+  // purples
+  '#a463ff', '#6a2fd1', '#d36bff', '#c3a3ff',
+  // skin + browns
+  '#ffd6b0', '#e0a87a', '#a8673f', '#5c3a21',
 ]
 const SIZES = [
   { label: 'S', size: 2 },
@@ -100,7 +107,7 @@ function WordBanner({ status, isDrawer, hasSolved, word, elapsedFrac }) {
 function Toolbar({ color, setColor, size, setSize, eraser, setEraser, onUndo, onClear }) {
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-center gap-1">
         {COLORS.map((c) => (
           <button
             key={c}
@@ -110,14 +117,40 @@ function Toolbar({ color, setColor, size, setSize, eraser, setEraser, onUndo, on
               setColor(c)
               setEraser(false)
             }}
-            style={{ backgroundColor: c, '--cut': '6px' }}
-            className={`cut h-9 w-9 transition ${
+            style={{ backgroundColor: c, '--cut': '5px' }}
+            className={`cut h-7 w-7 transition sm:h-8 sm:w-8 ${
               !eraser && color === c
                 ? 'scale-110 shadow-[inset_0_0_0_3px_var(--color-ink)]'
-                : 'opacity-80 hover:opacity-100'
+                : 'opacity-85 hover:opacity-100'
             }`}
           />
         ))}
+        {/* Anything not in the box: the native picker, showing the current
+            custom colour when one is selected. */}
+        <label
+          title="Custom colour"
+          style={{
+            '--cut': '5px',
+            background: COLORS.includes(color)
+              ? 'conic-gradient(#ff4d6b, #ffb800, #eaff32, #8cff5a, #22e0ff, #2f7bff, #a463ff, #ff2e88, #ff4d6b)'
+              : color,
+          }}
+          className={`cut relative h-7 w-7 cursor-pointer sm:h-8 sm:w-8 ${
+            !eraser && !COLORS.includes(color)
+              ? 'scale-110 shadow-[inset_0_0_0_3px_var(--color-ink)]'
+              : ''
+          }`}
+        >
+          <input
+            type="color"
+            value={color}
+            onChange={(e) => {
+              setColor(e.target.value)
+              setEraser(false)
+            }}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          />
+        </label>
       </div>
       <span className="mx-1 hidden h-7 w-px bg-line sm:block" />
       <div className="flex gap-1.5">
@@ -170,15 +203,23 @@ function ToolBtn({ children, active, danger, onClick }) {
 
 function GuessForm({ onGuess }) {
   const [text, setText] = useState('')
-  const [note, setNote] = useState('')
+  // Private feedback on your last guess — never written to the room.
+  const [note, setNote] = useState(null)
 
-  // onGuess returns 'close' for a near miss — shown only to this guesser.
+  // onGuess returns 'close' / 'wrong' / 'correct'. Only this guesser sees
+  // the verdict; everyone else just sees the guess in the feed.
   const handle = (e) => {
     e.preventDefault()
     const g = text.trim()
     if (!g) return
     const res = onGuess(g)
-    setNote(res === 'close' ? `“${g}” is so close!` : '')
+    setNote(
+      res === 'close'
+        ? { tone: 'close', text: `“${g}” is so close!` }
+        : res === 'wrong'
+          ? { tone: 'wrong', text: `✗ “${g}” isn’t it — keep guessing` }
+          : null
+    )
     setText('')
   }
 
@@ -188,7 +229,10 @@ function GuessForm({ onGuess }) {
         <div className="cut-frame cut-sm flex-1 bg-line transition focus-within:bg-[var(--accent)]">
           <input
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value)
+              if (note) setNote(null)
+            }}
             maxLength={40}
             autoFocus
             autoComplete="off"
@@ -205,7 +249,16 @@ function GuessForm({ onGuess }) {
           guess
         </button>
       </div>
-      {note && <p className="hud mt-2 text-[0.65rem] text-amber">{note}</p>}
+      {note && (
+        <p
+          key={note.text}
+          className={`hud animate-rise mt-2 text-[0.68rem] ${
+            note.tone === 'close' ? 'text-amber' : 'text-rose'
+          }`}
+        >
+          {note.text}
+        </p>
+      )}
     </form>
   )
 }
@@ -381,7 +434,6 @@ function DoodleGame({ room, code, uid, isHost, onLeave }) {
   return (
     <div data-game="doodle">
       <Screen center={false} width="max-w-5xl">
-        <BackLink onClick={onLeave}>← leave game</BackLink>
 
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">

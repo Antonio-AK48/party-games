@@ -193,10 +193,15 @@ function fillPrompt(template, authorUids, players) {
 }
 
 // Every author of every matchup has submitted an answer.
-export function allAnswersIn(matchups) {
+// `present` (optional array of uids still in the room) skips authors who
+// left or were kicked, so the phase doesn't wait out the clock for them.
+export function allAnswersIn(matchups, present) {
+  const here = present ? new Set(present) : null
   return matchups.every((m) => {
     const answers = m.answers || {}
-    return arr(m.authors).every((uid) => answers[uid] != null)
+    return arr(m.authors).every(
+      (uid) => answers[uid] != null || (here && !here.has(uid))
+    )
   })
 }
 
@@ -392,9 +397,13 @@ export function allRound3PromptsIn(prompts, playerUids) {
 }
 
 // Every item has every assigned answerer's response in.
-export function allRound3AnswersIn(items) {
+export function allRound3AnswersIn(items, present) {
+  const here = present ? new Set(present) : null
   return items.every((it) =>
-    arr(it.assigned).every((uid) => it.answers && it.answers[uid] != null)
+    arr(it.assigned).every(
+      (uid) =>
+        (it.answers && it.answers[uid] != null) || (here && !here.has(uid))
+    )
   )
 }
 

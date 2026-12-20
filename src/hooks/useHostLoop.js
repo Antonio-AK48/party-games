@@ -125,7 +125,7 @@ export default function useHostLoop({ room, code, isHost }) {
           }
         } else if (status === 'round3-answering') {
           const items = toArray(r.round3?.items)
-          if (items.length && (allRound3AnswersIn(items) || expired)) {
+          if (items.length && (allRound3AnswersIn(items, uids) || expired)) {
             if (expired) await promoteRound3AnswerDrafts(code, items)
             pendingRef.current = 'round3-judging'
             await startRound3Judging(code, 0, R3_JUDGE_MS)
@@ -170,7 +170,7 @@ export default function useHostLoop({ room, code, isHost }) {
           pendingRef.current = 'tiebreaker-answering'
           await startTiebreakerAnswering(code, ANSWER_MS)
         } else if (status === 'answering') {
-          if (matchups.length && (allAnswersIn(matchups) || expired)) {
+          if (matchups.length && (allAnswersIn(matchups, uids) || expired)) {
             // Out of time: whatever anyone was still typing is already mirrored
             // to their draft, so fold it in rather than scoring "(no answer)".
             if (expired) await promoteAnswerDrafts(code, round, matchups)

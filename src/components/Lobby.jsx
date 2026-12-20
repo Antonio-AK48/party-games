@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Avatar from './Avatar'
 import AvatarPicker from './AvatarPicker'
 import avatars from '../lib/avatars'
-import { Screen, Panel, Btn, Label, BackLink } from './ui'
+import { Screen, Panel, Btn, Label } from './ui'
 
 const GAME_LABEL = { captions: 'Captions', cipher: 'Decode', doodle: 'Doodle' }
 // Captions stays at 3 for solo-laptop testing; Decode genuinely needs 4 (2v2).
@@ -15,7 +15,6 @@ function Lobby({
   players,
   isHost,
   gameType = 'captions',
-  onLeave,
   onStart,
   onPickAvatar,
 }) {
@@ -83,7 +82,6 @@ function Lobby({
     // data-game retints the entire lobby to whichever game is being set up.
     <div data-game={gameType}>
       <Screen center={false}>
-        <BackLink onClick={onLeave}>← leave room</BackLink>
 
         {/* The room code is the single most important thing on this screen —
             it's what people are squinting at from across the room. */}

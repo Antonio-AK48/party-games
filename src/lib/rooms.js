@@ -155,7 +155,23 @@ export function subscribeRoom(code, cb) {
   return onValue(ref(db, `rooms/${code}`), (snap) => cb(snap.val()))
 }
 
+// Watch whether one player's record exists — how a client notices it was
+// kicked. Returns the unsubscribe function.
+export function subscribePlayerPresence(code, uid, cb) {
+  return onValue(ref(db, `rooms/${code}/players/${uid}`), (snap) =>
+    cb(snap.exists())
+  )
+}
+
 export async function leaveRoom(code, uid) {
+  await remove(ref(db, `rooms/${code}/players/${uid}`))
+}
+
+// Host removes a player (e.g. someone who wandered off). Same effect as them
+// leaving: each game's host loop treats a missing player as gone, and the
+// kicked client notices its own record vanish and drops back to the home
+// screen. They can rejoin with the code while the room is still in the lobby.
+export async function kickPlayer(code, uid) {
   await remove(ref(db, `rooms/${code}/players/${uid}`))
 }
 
@@ -245,10 +261,13 @@ async function startCipherGame(code) {
 // updateCipherGuess, and lockCipherGuess which are direct player actions.
 
 // Open a new round: pick encryptors (round-robin within each team), generate
-// fresh 3-digit codes for both teams, switch to the clues phase.
-export async function startCipherRound(code, round, cipherState) {
-  const teamAPlayers = cipherToArr(cipherState?.teamA?.players)
-  const teamBPlayers = cipherToArr(cipherState?.teamB?.players)
+// fresh 3-digit codes for both teams, switch to the clues phase. `playersMap`
+// (optional) limits encryptors to players still in the room.
+export async function startCipherRound(code, round, cipherState, playersMap) {
+  const present = (uids) =>
+    playersMap ? uids.filter((u) => playersMap[u]) : uids
+  const teamAPlayers = present(cipherToArr(cipherState?.teamA?.players))
+  const teamBPlayers = present(cipherToArr(cipherState?.teamB?.players))
   const encryptors = {
     A: pickEncryptor(teamAPlayers, round),
     B: pickEncryptor(teamBPlayers, round),
@@ -265,6 +284,15 @@ export async function startCipherRound(code, round, cipherState) {
     [`rooms/${code}/meta/status`]: 'cipher-clues',
     [`rooms/${code}/meta/phaseEndsAt`]: null,
   })
+}
+
+// The team's encryptor left or was kicked before writing clues — hand the job
+// to a teammate who's still here so the round isn't stuck forever.
+export async function reassignCipherEncryptor(code, round, team, uid) {
+  await set(
+    ref(db, `rooms/${code}/cipher/rounds/${round}/encryptors/${team}`),
+    uid
+  )
 }
 
 // Encryptor submits the three clues for their team this round.

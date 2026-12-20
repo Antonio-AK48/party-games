@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Home from './components/Home'
 import CreateForm from './components/CreateForm'
 import JoinForm from './components/JoinForm'
@@ -7,12 +7,15 @@ import Game from './components/Game'
 import CipherGame from './components/CipherGame'
 import DoodleGame from './components/DoodleGame'
 import SetupNotice from './components/SetupNotice'
+import RoomControls from './components/RoomControls'
 import useRoom from './hooks/useRoom'
 import { isConfigured, ensureAuth } from './lib/firebase'
 import {
   createRoom,
   joinRoom,
   leaveRoom,
+  kickPlayer,
+  subscribePlayerPresence,
   startGame,
   playerExists,
   claimAvatar,
@@ -94,6 +97,29 @@ function App() {
 
   const room = useRoom(session?.code)
 
+  // Shown on the home screen after being kicked.
+  const [notice, setNotice] = useState('')
+  // Set while we're leaving on purpose, so our own removal isn't read as a kick.
+  const leavingRef = useRef(false)
+
+  // Kicked: our player record existed and then vanished without us leaving.
+  // Drop back to the home screen with a notice.
+  useEffect(() => {
+    if (!session) return
+    let seen = false
+    return subscribePlayerPresence(session.code, session.uid, (exists) => {
+      if (exists) {
+        seen = true
+        return
+      }
+      if (!seen || leavingRef.current) return
+      clearSession()
+      setSession(null)
+      setView('home')
+      setNotice('The host removed you from the room.')
+    })
+  }, [session])
+
   // Until Firebase keys are filled in, nothing else can work — guide the user.
   if (!isConfigured) {
     return (
@@ -156,6 +182,7 @@ function App() {
   }
 
   const handleLeave = async () => {
+    leavingRef.current = true
     if (session) {
       try {
         await leaveRoom(session.code, session.uid)
@@ -165,6 +192,7 @@ function App() {
     }
     clearSession()
     setSession(null)
+    leavingRef.current = false
     backHome()
   }
 
@@ -183,17 +211,29 @@ function App() {
           .sort((a, b) => a.joinedAt - b.joinedAt)
       : []
     const isHost = room?.meta?.hostId === session.uid
+    const controls = (
+      <RoomControls
+        players={players}
+        myUid={session.uid}
+        isHost={isHost}
+        // Kicking is a Doodle-only tool for now (lobby included).
+        canKick={isHost && room?.meta?.gameType === 'doodle'}
+        inGame={!!status && status !== 'lobby'}
+        onLeave={handleLeave}
+        onKick={(uid) => kickPlayer(session.code, uid)}
+      />
+    )
 
     if (!status || status === 'lobby') {
       return (
         <Shell>
+          {controls}
           <Lobby
             code={session.code}
             myUid={session.uid}
             players={players}
             isHost={isHost}
             gameType={room?.meta?.gameType || 'captions'}
-            onLeave={handleLeave}
             onStart={() => startGame(session.code)}
             onPickAvatar={(id) => claimAvatar(session.code, session.uid, id)}
           />
@@ -204,6 +244,7 @@ function App() {
     const gameType = room?.meta?.gameType || 'captions'
     return (
       <Shell>
+        {controls}
         {gameType === 'cipher' ? (
           <CipherGame
             room={room}
@@ -236,13 +277,28 @@ function App() {
   // ---- Not in a room: home / create / join --------------------------------
   return (
     <Shell>
+      {view === 'home' && notice && (
+        <div className="fixed inset-x-0 top-16 z-40 flex justify-center px-5">
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="cut cut-sm hud border border-rose/50 bg-surface/95 px-4 py-3 text-[0.68rem] text-rose backdrop-blur"
+          >
+            {notice} <span className="text-faint">· dismiss</span>
+          </button>
+        </div>
+      )}
       {view === 'home' && (
         <Home
           onCreate={(gameType) => {
+            setNotice('')
             setCreateGameType(gameType)
             setView('create')
           }}
-          onJoin={() => setView('join')}
+          onJoin={() => {
+            setNotice('')
+            setView('join')
+          }}
         />
       )}
       {view === 'create' && (

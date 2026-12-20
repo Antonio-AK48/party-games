@@ -4,7 +4,7 @@ import CipherGuessing from './CipherGuessing'
 import CipherReveal from './CipherReveal'
 import CipherScoreboard from './CipherScoreboard'
 import useCipherHostLoop from '../hooks/useCipherHostLoop'
-import { Screen, Panel, Label, BackLink } from './ui'
+import { Screen, Panel, Label } from './ui'
 import {
   submitCipherClues,
   updateCipherGuess,
@@ -249,7 +249,6 @@ function CipherGame({ room, code, uid, isHost, onLeave }) {
     // data-game retints all the generic chrome (buttons, fields, ticks) to cyan.
     <div data-game="cipher">
       <Screen center={false}>
-        <BackLink onClick={onLeave}>← leave game</BackLink>
 
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">

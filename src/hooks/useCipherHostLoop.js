@@ -2,12 +2,14 @@ import { useEffect, useRef } from 'react'
 import {
   startCipherRound,
   startCipherGuessing,
+  reassignCipherEncryptor,
   applyCipherResult,
   endCipherGame,
 } from '../lib/rooms'
 import {
   evaluateRound,
   checkWinner,
+  toArr,
 } from '../lib/cipher'
 
 // Host-authoritative phase pump for Decode. The host's tab is the only writer
@@ -57,13 +59,27 @@ export default function useCipherHostLoop({ room, code, isHost }) {
           // Just-started game: open round 1 (or whatever the stored round is).
           if (!currentRound.codes) {
             pendingRef.current = 'cipher-clues'
-            await startCipherRound(code, round, cipher)
+            await startCipherRound(code, round, cipher, r.players)
           }
         } else if (status === 'cipher-clues') {
           // Both encryptors have written their clues — open guessing.
           if (currentRound.clues?.A && currentRound.clues?.B) {
             pendingRef.current = 'cipher-guessing'
             await startCipherGuessing(code)
+          } else {
+            // An encryptor who left/was kicked would stall the round forever
+            // (no timer here) — pass the pen to a teammate still in the room.
+            const players = r.players || {}
+            for (const team of ['A', 'B']) {
+              const enc = currentRound.encryptors?.[team]
+              if (currentRound.clues?.[team] || (enc && players[enc])) continue
+              const mates = toArr(cipher[`team${team}`]?.players).filter(
+                (u) => players[u]
+              )
+              if (mates.length) {
+                await reassignCipherEncryptor(code, round, team, mates[0])
+              }
+            }
           }
         } else if (status === 'cipher-guessing') {
           // Both teams have locked their guesses — score the round.
@@ -95,7 +111,7 @@ export default function useCipherHostLoop({ room, code, isHost }) {
             await endCipherGame(code, winState.winner)
           } else {
             pendingRef.current = 'cipher-clues'
-            await startCipherRound(code, round + 1, cipher)
+            await startCipherRound(code, round + 1, cipher, r.players)
           }
         }
       } catch {
