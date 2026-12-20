@@ -3,6 +3,14 @@ import Avatar from './Avatar'
 import AvatarPicker from './AvatarPicker'
 import avatars from '../lib/avatars'
 import { Screen, Panel, Btn, Label } from './ui'
+import {
+  CATEGORIES,
+  DEFAULT_DRAW_SECS,
+  DEFAULT_TARGET,
+  DRAW_TIME_OPTIONS,
+  TARGET_OPTIONS,
+  teamsStartProblem,
+} from '../lib/doodleTeams'
 
 const GAME_LABEL = { captions: 'Captions', cipher: 'Decode', doodle: 'Doodle' }
 // Captions stays at 3 for solo-laptop testing; Decode genuinely needs 4 (2v2).
@@ -15,6 +23,8 @@ function Lobby({
   players,
   isHost,
   gameType = 'captions',
+  doodleSettings,
+  onDoodleSettings,
   onStart,
   onPickAvatar,
 }) {
@@ -26,7 +36,14 @@ function Lobby({
 
   const gameLabel = GAME_LABEL[gameType] || 'Game'
   const minPlayers = MIN_PLAYERS_BY_GAME[gameType] ?? 3
-  const canStart = players.length >= minPlayers
+  const doodleTeams = gameType === 'doodle' && doodleSettings?.mode === 'teams'
+  const startProblem = doodleTeams
+    ? teamsStartProblem(players.length)
+    : players.length < minPlayers
+      ? `waiting for players · ${minPlayers}+ needed`
+      : null
+  const canStart = !startProblem
+  const [startError, setStartError] = useState('')
   const isCipher = gameType === 'cipher'
   const inviteLink = `${window.location.origin}/?room=${code}`
   const me = players.find((p) => p.uid === myUid)
@@ -148,6 +165,13 @@ function Lobby({
           </Panel>
         )}
 
+        {gameType === 'doodle' && (
+          <DoodleSetup
+            settings={doodleSettings}
+            isHost={isHost}
+            onChange={onDoodleSettings}
+          />
+        )}
         <Panel className="mb-4">
           <div className="mb-4 flex items-baseline justify-between">
             <Label>players</Label>
@@ -182,9 +206,22 @@ function Lobby({
         </Panel>
 
         {isHost ? (
-          <Btn onClick={onStart} disabled={!canStart}>
-            {canStart ? '▶ start game' : `waiting for players · ${minPlayers}+ needed`}
-          </Btn>
+          <>
+            <Btn
+              onClick={() => {
+                setStartError('')
+                Promise.resolve(onStart()).catch((e) =>
+                  setStartError(e?.message || 'Could not start the game')
+                )
+              }}
+              disabled={!canStart}
+            >
+              {canStart ? '▶ start game' : startProblem}
+            </Btn>
+            {startError && (
+              <p className="mt-3 text-center text-sm text-rose">{startError}</p>
+            )}
+          </>
         ) : (
           <Panel sm bodyClassName="py-3.5 text-center">
             <span className="hud text-sm text-faint">
@@ -194,6 +231,102 @@ function Lobby({
         )}
       </Screen>
     </div>
+  )
+}
+
+// Doodle's lobby options. The host picks; everyone else sees the choice live.
+function Segmented({ options, value, onPick, disabled }) {
+  return (
+    <div className="flex gap-1.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          disabled={disabled}
+          onClick={() => onPick(o.value)}
+          style={{ '--cut': '7px' }}
+          className={`cut hud flex-1 border px-3 py-2.5 text-[0.65rem] transition disabled:cursor-default ${
+            value === o.value
+              ? 'border-[var(--accent)] bg-[var(--accent)] font-bold text-ink'
+              : 'border-line-bright bg-surface text-muted enabled:hover:text-bright'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function DoodleSetup({ settings, isHost, onChange }) {
+  const mode = settings?.mode || 'ffa'
+  const drawSecs = settings?.drawSecs || DEFAULT_DRAW_SECS
+  const target = settings?.target || DEFAULT_TARGET
+  const pick = (patch) => {
+    if (isHost) onChange?.(patch)?.catch?.(() => {})
+  }
+  return (
+    <Panel className="mb-4">
+      <Label className="mb-3">game mode {!isHost && '· host picks'}</Label>
+      <Segmented
+        disabled={!isHost}
+        value={mode}
+        onPick={(v) => pick({ mode: v })}
+        options={[
+          { value: 'ffa', label: 'everyone guesses' },
+          { value: 'teams', label: 'teams of 2' },
+        ]}
+      />
+      {mode === 'ffa' ? (
+        <p className="mt-3 text-sm text-faint">
+          Take turns drawing; everyone else races to guess. Faster guesses score
+          more.
+        </p>
+      ) : (
+        <>
+          <p className="mt-3 text-sm text-faint">
+            Pairs face off. Your partner draws, only you guess. Get it and your
+            team goes again; miss and it passes to the next team. You swap roles
+            every turn.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label className="mb-2">draw time</Label>
+              <Segmented
+                disabled={!isHost}
+                value={drawSecs}
+                onPick={(v) => pick({ drawSecs: v })}
+                options={DRAW_TIME_OPTIONS.map((s) => ({ value: s, label: `${s}s` }))}
+              />
+            </div>
+            <div>
+              <Label className="mb-2">first to</Label>
+              <Segmented
+                disabled={!isHost}
+                value={target}
+                onPick={(v) => pick({ target: v })}
+                options={TARGET_OPTIONS.map((n) => ({ value: n, label: `${n} pts` }))}
+              />
+            </div>
+          </div>
+          <Label className="mb-2 mt-5">colour code</Label>
+          <ul className="grid gap-1.5 sm:grid-cols-2">
+            {CATEGORIES.map((c) => (
+              <li key={c.id} className="flex items-center gap-2.5 text-sm">
+                <span
+                  style={{ backgroundColor: c.color, '--cut': '4px' }}
+                  className="cut h-4 w-4 shrink-0"
+                />
+                <span className="font-semibold">{c.label}</span>
+                <span className="truncate text-faint">
+                  {c.points > 1 ? `${c.points} pts` : c.hint}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Panel>
   )
 }
 

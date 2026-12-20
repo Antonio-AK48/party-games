@@ -177,6 +177,34 @@ export function scoreTurn(turn, guesserUids) {
   return points
 }
 
+// ---- Paint box -------------------------------------------------------------
+
+// Big palette, laid out as columns of hue so it scans like a paint box. The
+// board is dark, so there's no pure black — the darkest swatches are deep
+// tones that still read. A custom picker covers anything else.
+export const COLORS = [
+  // neutrals
+  '#ffffff', '#c9c3d6', '#8b8499', '#55506a',
+  // reds + pinks
+  '#ff4d6b', '#e0182d', '#ff2e88', '#ff8fc2',
+  // oranges + yellows
+  '#ff7a1a', '#ffb800', '#eaff32', '#fff27a',
+  // greens
+  '#8cff5a', '#2fd15b', '#0f8a3c', '#b7ff9e',
+  // blues + teals
+  '#22e0ff', '#1aa8a0', '#2f7bff', '#1c3fbf',
+  // purples
+  '#a463ff', '#6a2fd1', '#d36bff', '#c3a3ff',
+  // skin + browns
+  '#ffd6b0', '#e0a87a', '#a8673f', '#5c3a21',
+]
+export const SIZES = [
+  { label: 'S', size: 2 },
+  { label: 'M', size: 5 },
+  { label: 'L', size: 12 },
+]
+export const ERASER_SIZE = 20
+
 // ---- Stroke encoding --------------------------------------------------------
 // Points are normalised to 0..1000 on both axes (the canvas has a fixed 4:3
 // aspect) so a drawing looks identical on a phone and a TV. A chunk is a

@@ -35,6 +35,15 @@ import {
   DOODLE_REVEAL_MS,
   toArr as doodleToArr,
 } from './doodle'
+import {
+  buildInitialTeamsState,
+  drawCategoryWord,
+  pickNextTeam,
+  teamsStartProblem,
+  teamsWinner,
+  TEAMS_READY_MS,
+  TEAMS_REVEAL_MS,
+} from './doodleTeams'
 
 // ---- Room data model (Realtime Database) -----------------------------------
 // rooms/{CODE}
@@ -367,14 +376,32 @@ export async function endCipherGame(code, winner) {
 // Players write only their own guesses/solves; the drawer writes the word and
 // strokes; the host writes everything else.
 
+// Host's lobby choices for Doodle: { mode: 'ffa' | 'teams', drawSecs, target }.
+// Kept in meta so they survive "play again".
+export async function setDoodleSettings(code, patch) {
+  await update(ref(db, `rooms/${code}/meta/doodleSettings`), patch)
+}
+
 async function startDoodleGame(code) {
-  const players = await playersOrdered(code)
-  if (players.length < DOODLE_MIN_PLAYERS) {
-    throw new Error(`Doodle needs at least ${DOODLE_MIN_PLAYERS} players`)
+  const [players, settingsSnap] = await Promise.all([
+    playersOrdered(code),
+    get(ref(db, `rooms/${code}/meta/doodleSettings`)),
+  ])
+  const settings = settingsSnap.val() || {}
+  const uids = players.map((p) => p.uid)
+  let doodle
+  if (settings.mode === 'teams') {
+    const problem = teamsStartProblem(uids.length)
+    if (problem) throw new Error(problem)
+    doodle = buildInitialTeamsState(uids, settings)
+  } else {
+    if (uids.length < DOODLE_MIN_PLAYERS) {
+      throw new Error(`Doodle needs at least ${DOODLE_MIN_PLAYERS} players`)
+    }
+    doodle = { mode: 'ffa', order: buildDoodleOrder(uids), turn: -1 }
   }
-  const order = buildDoodleOrder(players.map((p) => p.uid))
   await update(ref(db), {
-    [`rooms/${code}/doodle`]: { order, turn: -1 },
+    [`rooms/${code}/doodle`]: doodle,
     [`rooms/${code}/meta/status`]: 'doodle-active',
     [`rooms/${code}/meta/round`]: 0,
     [`rooms/${code}/meta/phaseEndsAt`]: null,
@@ -416,12 +443,13 @@ export async function chooseDoodleWord(code, t, word) {
 }
 
 // Open the drawing phase. `word` is passed when the host auto-picks because
-// the drawer ran out the choose timer.
-export async function startDoodleDrawing(code, t, word) {
+// the drawer ran out the choose timer; `durationMs` overrides the free-for-all
+// default (teams use the host's chosen draw time).
+export async function startDoodleDrawing(code, t, word, durationMs = DRAW_MS) {
   const updates = {
     [`rooms/${code}/doodle/turns/${t}/drawStartedAt`]: serverTimestamp(),
     [`rooms/${code}/meta/status`]: 'doodle-drawing',
-    [`rooms/${code}/meta/phaseEndsAt`]: Date.now() + DRAW_MS,
+    [`rooms/${code}/meta/phaseEndsAt`]: Date.now() + durationMs,
   }
   if (word) updates[`rooms/${code}/doodle/turns/${t}/word`] = word
   await update(ref(db), updates)
@@ -453,6 +481,62 @@ async function endDoodleGame(code, playersMap) {
     .sort((a, b) => b.score - a.score)
   await update(ref(db), {
     [`rooms/${code}/finalStandings`]: finalStandings,
+    [`rooms/${code}/meta/status`]: 'doodle-scoreboard',
+    [`rooms/${code}/meta/phaseEndsAt`]: null,
+  })
+}
+
+// ---- Doodle Teams (host) ----
+// doodle-ready → doodle-drawing → doodle-reveal → (next turn) … → doodle-scoreboard
+
+// Pick who plays next (see pickNextTeam), draw a category + word, and show the
+// "get ready" card. Ends the game if fewer than two full teams remain.
+export async function startTeamsTurn(code, doodle, playersMap) {
+  const next = pickNextTeam(doodle, playersMap)
+  if (!next) return endTeamsGame(code, teamsWinner(doodle?.teams))
+  const team = doodleToArr(doodle.teams)[next.teamIdx]
+  const pair = doodleToArr(team.players)
+  const drawerIdx = team.next === 1 ? 1 : 0
+  const used = Object.values(doodle?.turns || {})
+    .map((x) => x?.word)
+    .filter(Boolean)
+  const { category, word } = drawCategoryWord(used)
+  const t = (doodle.turn ?? -1) + 1
+  const updates = {
+    [`rooms/${code}/doodle/turns/${t}`]: {
+      team: next.teamIdx,
+      drawer: pair[drawerIdx],
+      guesser: pair[1 - drawerIdx],
+      category,
+      word,
+    },
+    [`rooms/${code}/doodle/turn`]: t,
+    [`rooms/${code}/doodle/currentTeam`]: next.teamIdx,
+    [`rooms/${code}/doodle/streak`]: next.streak,
+    // Partners alternate: whoever guessed this time draws next time.
+    [`rooms/${code}/doodle/teams/${next.teamIdx}/next`]: 1 - drawerIdx,
+    [`rooms/${code}/meta/round`]: t + 1,
+    [`rooms/${code}/meta/status`]: 'doodle-ready',
+    [`rooms/${code}/meta/phaseEndsAt`]: Date.now() + TEAMS_READY_MS,
+  }
+  if (t > 0) updates[`rooms/${code}/doodle/turns/${t - 1}/strokes`] = null
+  await update(ref(db), updates)
+}
+
+export async function endTeamsTurn(code, t, teamIdx, correct, points, word, newScore) {
+  const updates = {
+    [`rooms/${code}/doodle/turns/${t}/result`]: { correct, points, word: word || '' },
+    [`rooms/${code}/meta/status`]: 'doodle-reveal',
+    [`rooms/${code}/meta/phaseEndsAt`]: Date.now() + TEAMS_REVEAL_MS,
+  }
+  if (correct) updates[`rooms/${code}/doodle/teams/${teamIdx}/score`] = newScore
+  await update(ref(db), updates)
+}
+
+// winner = team index, or null for a tie.
+export async function endTeamsGame(code, winner) {
+  await update(ref(db), {
+    [`rooms/${code}/doodle/winner`]: winner ?? -1,
     [`rooms/${code}/meta/status`]: 'doodle-scoreboard',
     [`rooms/${code}/meta/phaseEndsAt`]: null,
   })

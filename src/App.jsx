@@ -19,6 +19,7 @@ import {
   startGame,
   playerExists,
   claimAvatar,
+  setDoodleSettings,
 } from './lib/rooms'
 import { saveSession, loadSession, clearSession } from './lib/session'
 import { isMuted, toggleMuted } from './lib/sound'
@@ -234,6 +235,8 @@ function App() {
             players={players}
             isHost={isHost}
             gameType={room?.meta?.gameType || 'captions'}
+            doodleSettings={room?.meta?.doodleSettings}
+            onDoodleSettings={(patch) => setDoodleSettings(session.code, patch)}
             onStart={() => startGame(session.code)}
             onPickAvatar={(id) => claimAvatar(session.code, session.uid, id)}
           />

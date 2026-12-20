@@ -35,7 +35,7 @@ export default function useDoodleHostLoop({ room, code, isHost }) {
       const { status, phaseEndsAt } = r.meta
 
       const doodle = r.doodle
-      if (!doodle) return
+      if (!doodle || doodle.mode === 'teams') return
       const players = r.players || {}
       const t = doodle.turn ?? -1
       const key = `${status}#${t}`
