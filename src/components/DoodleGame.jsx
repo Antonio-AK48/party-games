@@ -40,18 +40,18 @@ import {
 function WordBanner({ status, isDrawer, hasSolved, word, elapsedFrac }) {
   if (status === 'doodle-reveal') {
     return (
-      <div className="mb-3 text-center">
+      <div className="mb-2 text-center">
         <Label className="mb-1">the word was</Label>
-        <p className="display neon text-3xl sm:text-4xl">{word}</p>
+        <p className="display neon text-2xl sm:text-4xl">{word}</p>
       </div>
     )
   }
   if (isDrawer || hasSolved) {
     return (
-      <div className="mb-3 text-center">
+      <div className="mb-2 text-center">
         <Label className="mb-1">{isDrawer ? 'draw this' : '✓ you got it'}</Label>
         <p
-          className={`display text-3xl sm:text-4xl ${
+          className={`display text-2xl sm:text-4xl ${
             isDrawer ? 'neon-quiet accent-text' : 'text-lime'
           }`}
         >
@@ -63,9 +63,9 @@ function WordBanner({ status, isDrawer, hasSolved, word, elapsedFrac }) {
   const cells = hintCells(word, elapsedFrac)
   const letters = cells.filter((c) => c !== ' ').length
   return (
-    <div className="mb-3 text-center">
-      <Label className="mb-2">guess the word · {letters} letters</Label>
-      <p className="hud flex flex-wrap justify-center gap-x-1.5 gap-y-1 text-2xl text-bright sm:text-3xl">
+    <div className="mb-2 text-center">
+      <Label className="mb-1">guess the word · {letters} letters</Label>
+      <p className="hud flex flex-wrap justify-center gap-x-1.5 gap-y-1 text-xl text-bright sm:text-3xl">
         {cells.map((c, i) =>
           c === ' ' ? (
             <span key={i} className="w-4" />
@@ -226,6 +226,7 @@ function DoodleFfaGame({ room, code, uid, isHost, onLeave }) {
 
         {(status === 'doodle-choose' || status === 'doodle-drawing') && (
           <TimerBar
+            compact
             secondsLeft={secondsLeft}
             total={status === 'doodle-choose' ? CHOOSE_MS / 1000 : DRAW_MS / 1000}
           />

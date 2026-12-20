@@ -9,8 +9,10 @@ import { COLORS, SIZES } from '../lib/doodle'
 
 export function Toolbar({ color, setColor, size, setSize, eraser, setEraser, onUndo, onClear }) {
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap items-center gap-1">
+    <div className="mt-2 flex flex-col gap-2 sm:mt-3 sm:flex-row sm:flex-wrap sm:items-center">
+      {/* Phones: a single row you swipe sideways, so the tools stay in view
+          under the canvas. Wider screens wrap the whole box. */}
+      <div className="-mx-1 flex items-center gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
         {COLORS.map((c) => (
           <button
             key={c}
@@ -21,7 +23,7 @@ export function Toolbar({ color, setColor, size, setSize, eraser, setEraser, onU
               setEraser(false)
             }}
             style={{ backgroundColor: c, '--cut': '5px' }}
-            className={`cut h-7 w-7 transition sm:h-8 sm:w-8 ${
+            className={`cut h-8 w-8 shrink-0 transition ${
               !eraser && color === c
                 ? 'scale-110 shadow-[inset_0_0_0_3px_var(--color-ink)]'
                 : 'opacity-85 hover:opacity-100'
@@ -38,7 +40,7 @@ export function Toolbar({ color, setColor, size, setSize, eraser, setEraser, onU
               ? 'conic-gradient(#ff4d6b, #ffb800, #eaff32, #8cff5a, #22e0ff, #2f7bff, #a463ff, #ff2e88, #ff4d6b)'
               : color,
           }}
-          className={`cut relative h-7 w-7 cursor-pointer sm:h-8 sm:w-8 ${
+          className={`cut relative h-8 w-8 shrink-0 cursor-pointer ${
             !eraser && !COLORS.includes(color)
               ? 'scale-110 shadow-[inset_0_0_0_3px_var(--color-ink)]'
               : ''
@@ -55,29 +57,30 @@ export function Toolbar({ color, setColor, size, setSize, eraser, setEraser, onU
           />
         </label>
       </div>
-      <span className="mx-1 hidden h-7 w-px bg-line sm:block" />
-      <div className="flex gap-1.5">
-        {SIZES.map((s) => (
-          <ToolBtn
-            key={s.label}
-            active={!eraser && size === s.size}
-            onClick={() => {
-              setSize(s.size)
-              setEraser(false)
-            }}
-          >
-            {s.label}
+      <div className="flex items-center gap-1 sm:contents">
+        <div className="flex items-center gap-1">
+          {SIZES.map((s) => (
+            <ToolBtn
+              key={s.label}
+              active={!eraser && size === s.size}
+              onClick={() => {
+                setSize(s.size)
+                setEraser(false)
+              }}
+            >
+              {s.label}
+            </ToolBtn>
+          ))}
+          <ToolBtn active={eraser} onClick={() => setEraser(!eraser)}>
+            eraser
           </ToolBtn>
-        ))}
-        <ToolBtn active={eraser} onClick={() => setEraser(!eraser)}>
-          eraser
-        </ToolBtn>
-      </div>
-      <div className="ml-auto flex gap-1.5">
-        <ToolBtn onClick={onUndo}>↶ undo</ToolBtn>
-        <ToolBtn onClick={onClear} danger>
-          clear
-        </ToolBtn>
+        </div>
+        <div className="ml-auto flex gap-1 sm:ml-0">
+          <ToolBtn onClick={onUndo}>undo</ToolBtn>
+          <ToolBtn onClick={onClear} danger>
+            clear
+          </ToolBtn>
+        </div>
       </div>
     </div>
   )
@@ -89,7 +92,7 @@ function ToolBtn({ children, active, danger, onClick }) {
       type="button"
       onClick={onClick}
       style={{ '--cut': '6px' }}
-      className={`cut hud h-9 min-w-9 border px-2.5 text-[0.62rem] transition ${
+      className={`cut hud h-9 min-w-9 border px-2 text-[0.6rem] transition ${
         active
           ? 'border-[var(--accent)] bg-[var(--accent)] text-ink'
           : danger

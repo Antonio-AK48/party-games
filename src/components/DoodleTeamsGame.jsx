@@ -76,11 +76,12 @@ function TeamCard({ index, team, playersMap, active, turn, target, myUid }) {
     >
       <div className={`cut-face cut-sm p-3 ${active ? 'bg-[var(--accent)]/10' : ''}`}>
         <div className="mb-2 flex items-baseline justify-between">
-          <span className={`hud text-[0.62rem] ${active ? 'accent-text' : 'text-faint'}`}>
-            team {index + 1}
-            {active && ' · playing'}
+          <span
+            className={`hud whitespace-nowrap text-[0.62rem] ${active ? 'accent-text' : 'text-faint'}`}
+          >
+            {active ? '▶ ' : ''}team {index + 1}
           </span>
-          <span className="hud text-2xl tabular-nums">
+          <span className="hud whitespace-nowrap text-2xl tabular-nums">
             {team.score || 0}
             <span className="text-[0.6rem] text-faint">/{target}</span>
           </span>
@@ -107,6 +108,40 @@ function TeamCard({ index, team, playersMap, active, turn, target, myUid }) {
           })}
         </ul>
       </div>
+    </div>
+  )
+}
+
+// One-line scores for the drawing/reveal screens, so the canvas and the
+// drawer's tools (or the guess box) fit on a phone without scrolling.
+function ScoreStrip({ teams, activeIdx, target, playersMap }) {
+  return (
+    <div className="mb-3 flex flex-wrap gap-1.5">
+      {teams.map((tm, i) => {
+        const active = i === activeIdx
+        const initials = toArr(tm.players)
+          .map((u) => (playersMap[u]?.name || '?')[0].toUpperCase())
+          .join('+')
+        return (
+          <span
+            key={i}
+            style={{ '--cut': '6px' }}
+            className={`cut hud inline-flex flex-1 items-center justify-between gap-2 whitespace-nowrap border px-2.5 py-1.5 text-[0.62rem] ${
+              active
+                ? 'border-[var(--accent)] bg-[var(--accent)]/15 accent-text'
+                : 'border-line bg-surface text-faint'
+            }`}
+          >
+            <span>
+              {active ? '▶ ' : ''}t{i + 1} · {initials}
+            </span>
+            <span className="text-sm tabular-nums text-bright">
+              {tm.score || 0}
+              <span className="text-[0.55rem] text-faint">/{target}</span>
+            </span>
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -285,7 +320,7 @@ function DoodleTeamsGame({ room, code, uid, isHost, onLeave }) {
   const letterCount = (turn.word || '').replace(/[^a-z0-9]/gi, '').length
   const wordLine =
     role === 'guesser' && status !== 'doodle-reveal' ? (
-      <p className="hud text-2xl tracking-[0.3em] text-bright sm:text-3xl">
+      <p className="hud text-xl tracking-[0.3em] text-bright sm:text-3xl">
         {(turn.word || '')
           .split('')
           .map((c) => (/[a-z0-9]/i.test(c) ? '_' : c === ' ' ? '  ' : c))
@@ -295,7 +330,7 @@ function DoodleTeamsGame({ room, code, uid, isHost, onLeave }) {
         </span>
       </p>
     ) : (
-      <p className="display neon-quiet text-3xl sm:text-4xl">{turn.word}</p>
+      <p className="display neon-quiet text-2xl sm:text-4xl">{turn.word}</p>
     )
 
   return (
@@ -308,6 +343,17 @@ function DoodleTeamsGame({ room, code, uid, isHost, onLeave }) {
         <span className="hud text-[0.62rem] text-faint">first to {target}</span>
       </div>
 
+      {status !== 'doodle-ready' && (
+        <ScoreStrip
+          teams={teams}
+          activeIdx={turn.team}
+          target={target}
+          playersMap={playersMap}
+        />
+      )}
+
+      {status === 'doodle-ready' && (
+      <>
       <div className={`mb-4 grid gap-2.5 ${teams.length > 2 ? 'sm:grid-cols-3' : 'grid-cols-2'}`}>
         {teams.map((tm, i) => (
           <TeamCard
@@ -324,6 +370,8 @@ function DoodleTeamsGame({ room, code, uid, isHost, onLeave }) {
       </div>
 
       <Legend active={turn.category} />
+      </>
+      )}
 
       {status === 'doodle-ready' && (
         <ReadyCard
@@ -338,14 +386,14 @@ function DoodleTeamsGame({ room, code, uid, isHost, onLeave }) {
       )}
 
       {status === 'doodle-drawing' && (
-        <TimerBar secondsLeft={secondsLeft} total={drawMs / 1000} />
+        <TimerBar compact secondsLeft={secondsLeft} total={drawMs / 1000} />
       )}
 
       {(status === 'doodle-drawing' || status === 'doodle-reveal') && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0">
-            <div className="mb-3 flex flex-col items-center gap-2 text-center">
-              <CategoryChip cat={cat} big />
+            <div className="mb-2 flex flex-col items-center gap-1 text-center">
+              {status === 'doodle-reveal' && <CategoryChip cat={cat} />}
               {status === 'doodle-reveal' ? (
                 <RevealLine
                   correct={correct}
@@ -356,13 +404,16 @@ function DoodleTeamsGame({ room, code, uid, isHost, onLeave }) {
                 />
               ) : (
                 <>
-                  <Label>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <CategoryChip cat={cat} />
+                    <Label>
                     {role === 'drawer'
                       ? `draw this for ${guesserName}`
                       : role === 'guesser'
                         ? `${drawerName} is drawing for you`
-                        : `team ${turn.team + 1}: ${drawerName} draws, ${guesserName} guesses`}
-                  </Label>
+                        : `${drawerName} → ${guesserName}`}
+                    </Label>
+                  </div>
                   {wordLine}
                 </>
               )}
@@ -414,12 +465,17 @@ function ReadyCard({ cat, role, word, teamNo, drawerName, guesserName, secondsLe
       className="cut-frame mx-auto max-w-xl"
       style={{ backgroundColor: cat.color }}
     >
-      <div className="cut-face p-7 text-center" style={{ backgroundColor: `${cat.color}1f` }}>
+      <div
+        className="cut-face p-6 text-center sm:p-7"
+        style={{
+          backgroundColor: `color-mix(in srgb, ${cat.color} 14%, var(--color-surface))`,
+        }}
+      >
         <span className="mb-4 inline-block">
           <CategoryChip cat={cat} big />
         </span>
         <p className="mb-5 text-sm text-muted">{cat.hint}</p>
-        <p className="mb-5 text-lg">
+        <p className="mb-5 text-base sm:text-lg">
           <span className="font-bold">Team {teamNo}</span> ·{' '}
           <span className="font-semibold">{drawerName}</span> draws ✏️{' '}
           <span className="font-semibold">{guesserName}</span> guesses 💬
@@ -427,7 +483,7 @@ function ReadyCard({ cat, role, word, teamNo, drawerName, guesserName, secondsLe
         {role === 'drawer' ? (
           <>
             <Label className="mb-1">your word</Label>
-            <p className="display neon text-4xl sm:text-5xl">{word}</p>
+            <p className="display neon break-words text-4xl sm:text-5xl">{word}</p>
           </>
         ) : role === 'guesser' ? (
           <p className="display neon-quiet text-3xl">Get ready to guess!</p>
@@ -448,7 +504,7 @@ function ReadyCard({ cat, role, word, teamNo, drawerName, guesserName, secondsLe
 function RevealLine({ correct, points, word, teamNo, goesAgain }) {
   return correct ? (
     <div>
-      <p className="display text-3xl text-lime sm:text-4xl">✓ {word}</p>
+      <p className="display text-2xl text-lime sm:text-4xl">✓ {word}</p>
       <p className="hud mt-1 text-[0.7rem] text-lime">
         +{points} team {teamNo}
         {goesAgain ? ' · they go again!' : ''}
@@ -457,7 +513,7 @@ function RevealLine({ correct, points, word, teamNo, goesAgain }) {
   ) : (
     <div>
       <p className="hud text-[0.68rem] text-rose">time&apos;s up — the word was</p>
-      <p className="display text-3xl sm:text-4xl">{word}</p>
+      <p className="display text-2xl sm:text-4xl">{word}</p>
       <p className="hud mt-1 text-[0.65rem] text-faint">next team&apos;s up</p>
     </div>
   )

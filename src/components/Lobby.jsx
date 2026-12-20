@@ -312,14 +312,17 @@ function DoodleSetup({ settings, isHost, onChange }) {
           <Label className="mb-2 mt-5">colour code</Label>
           <ul className="grid gap-1.5 sm:grid-cols-2">
             {CATEGORIES.map((c) => (
-              <li key={c.id} className="flex items-center gap-2.5 text-sm">
+              <li key={c.id} className="flex items-start gap-2.5 text-sm">
                 <span
                   style={{ backgroundColor: c.color, '--cut': '4px' }}
-                  className="cut h-4 w-4 shrink-0"
+                  className="cut mt-0.5 h-4 w-4 shrink-0"
                 />
-                <span className="font-semibold">{c.label}</span>
-                <span className="truncate text-faint">
-                  {c.points > 1 ? `${c.points} pts` : c.hint}
+                <span className="min-w-0">
+                  <span className="block font-semibold leading-tight">
+                    {c.label}
+                    {c.points > 1 && ` · ${c.points} pts`}
+                  </span>
+                  <span className="block text-xs text-faint">{c.hint}</span>
                 </span>
               </li>
             ))}

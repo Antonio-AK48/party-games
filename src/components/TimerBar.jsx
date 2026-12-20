@@ -4,7 +4,7 @@ import { sounds } from '../lib/sound'
 // Pure display of remaining time. No internal interval and no expiry callback —
 // the parent feeds it secondsLeft from the shared clock, and the host owns when
 // a phase actually ends.
-function TimerBar({ secondsLeft, total }) {
+function TimerBar({ secondsLeft, total, compact = false }) {
   // Track previous tick value so we can fire a tick sound exactly once each
   // time secondsLeft drops within the 5-second urgency window.
   const prev = useRef(secondsLeft)
@@ -27,8 +27,8 @@ function TimerBar({ secondsLeft, total }) {
   const critical = secondsLeft <= 5
 
   return (
-    <div className="mx-auto mb-8 w-full max-w-2xl">
-      <div className="mb-2 flex items-baseline justify-between">
+    <div className={`mx-auto w-full max-w-2xl ${compact ? 'mb-3' : 'mb-8'}`}>
+      <div className={`flex items-baseline justify-between ${compact ? 'mb-1' : 'mb-2'}`}>
         <span className="hud text-[0.62rem] text-faint">time remaining</span>
         <span
           className={`hud tabular-nums tracking-normal ${

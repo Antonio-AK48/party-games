@@ -213,6 +213,7 @@ function App() {
       : []
     const isHost = room?.meta?.hostId === session.uid
     const controls = (
+      <div data-game={room?.meta?.gameType || 'captions'}>
       <RoomControls
         players={players}
         myUid={session.uid}
@@ -223,6 +224,7 @@ function App() {
         onLeave={handleLeave}
         onKick={(uid) => kickPlayer(session.code, uid)}
       />
+      </div>
     )
 
     if (!status || status === 'lobby') {
